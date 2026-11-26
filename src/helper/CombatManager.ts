@@ -11,8 +11,8 @@ class CombatManager {
 
   async servantAttacksServant (attackerName: string, attackType: 'acerta' | 'lança' | 'atira', defenderName: string): Promise<AttackReport> {
     const attackReport: AttackReport = {
-      attacker: await this.servantService.get(attackerName),
-      defender: await this.servantService.get(defenderName),
+      attacker: await this.servantService.getEntity(attackerName),
+      defender: await this.servantService.getEntity(defenderName),
       attackFactor: undefined,
       defenseFactor: undefined,
       defenderTriedToBlock: undefined,

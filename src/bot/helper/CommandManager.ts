@@ -141,8 +141,9 @@ class CommandManager {
   async insertServantInBattle (message: Message<boolean>, servantName: string, battleName: string): Promise<void> {
     if (!await this.servantService.servantExists(servantName)) throw new Error(`Não existe um servo chamado ${servantName}, tente inserir um servo que de fato exista`)
     if (!await this.battleService.battleExists(battleName)) throw new Error(`Não existe uma batalha chamada ${battleName}, tente inserir uma batalha que de fato exista`)
-    const servant = await this.servantService.get(servantName)
+    const servant = await this.servantService.getEntity(servantName)
     const battle = await this.battleService.get(battleName)
+    if (battle == null) throw new Error(`Não existe uma batalha chamada ${battleName}, tente inserir uma batalha que de fato exista`)
     battle.insertServant(servant)
     await this.battleService.update(battleName, battle)
     await this.servantService.update(servantName, servant)
@@ -154,8 +155,9 @@ class CommandManager {
   async removeServantFromBattle (message: Message<boolean>, battleName: string, servantName: string): Promise<void> {
     if (!await this.servantService.servantExists(servantName)) throw new Error(`Não existe um servo chamado ${servantName}, tente remover um servo que de fato exista`)
     if (!await this.battleService.battleExists(battleName)) throw new Error(`Não existe uma batalha chamada ${battleName}, tente remover uma batalha que de fato exista`)
-    const servant = await this.servantService.get(servantName)
+    const servant = await this.servantService.getEntity(servantName)
     const battle = await this.battleService.get(battleName)
+    if (battle == null) throw new Error(`Não existe uma batalha chamada ${battleName}, tente remover uma batalha que de fato exista`)
     battle.removeServant(servant)
     servant.removeBattleInfo()
     await this.battleService.update(battleName, battle)
@@ -176,9 +178,10 @@ class CommandManager {
   }
 
   async moveServant (message: Message<boolean>, servantName: string, movementDirection: MovementDirection): Promise<void> {
-    const servant = await this.servantService.get(servantName)
+    const servant = await this.servantService.getEntity(servantName)
     if (!servant.battleInfo.isInBattle) throw new Error(`O servo ${servant.name} não está em uma batalha, portanto não pode se mover`)
     const battle = await this.battleService.get(servant.battleInfo.battleName)
+    if (battle == null) throw new Error(`A batalha ${servant.battleInfo.battleName} não existe`)
     await battle.moveServant(servant, movementDirection)
     await this.servantService.update(servant.name, servant)
     await this.battleService.update(battle.name, battle)
@@ -189,6 +192,7 @@ class CommandManager {
   async getInfoFromBattle (message: Message<boolean>, battleName: string): Promise<void> {
     if (!await this.battleService.battleExists(battleName)) throw new Error(`Não existe uma batalha chamada ${battleName}, tente inserir uma batalha que de fato exista`)
     const battle = await this.battleService.get(battleName)
+    if (battle == null) throw new Error(`Não existe uma batalha chamada ${battleName}, tente inserir uma batalha que de fato exista`)
     const infoToShow = {
       battleName,
       participantsList: '',
@@ -221,6 +225,7 @@ class CommandManager {
   async getBattleMap (message: Message<boolean>, battleName: string): Promise<void> {
     if (!await this.battleService.battleExists(battleName)) throw new Error(`Não existe uma batalha chamada ${battleName}, tente inserir uma batalha que de fato exista`)
     const battle = await this.battleService.get(battleName)
+    if (battle == null) throw new Error(`Não existe uma batalha chamada ${battleName}, tente inserir uma batalha que de fato exista`)
     await message.reply(`
     Nome da batalha: ${battle.name}
 
@@ -249,6 +254,7 @@ class CommandManager {
   async rollBattleTurn (message: Message<boolean>, battleName: string): Promise<void> {
     if (!await this.battleService.battleExists(battleName)) throw new Error(`Não existe uma batalha chamada ${battleName}, tente inserir uma batalha que de fato exista`)
     const battle = await this.battleService.get(battleName)
+    if (battle == null) throw new Error(`Não existe uma batalha chamada ${battleName}, tente inserir uma batalha que de fato exista`)
     await this.servantService.rollTurnForServants(await this.getServantsFromBattle(battle))
     await message.reply('Todos os participantes da batalha receberam seus pontos de ação e movimento')
     await this.getInfoFromBattle(message, battleName)
@@ -256,6 +262,7 @@ class CommandManager {
 
   async deleteBattle (message: Message<boolean>, battleName: string): Promise<void> {
     const battle = await this.battleService.get(battleName)
+    if (battle == null) throw new Error(`Não existe uma batalha chamada ${battleName}, tente inserir uma batalha que de fato exista`)
     for (let i = 0; i < battle.participantsNameList.length; i++) {
       await this.removeServantFromBattle(message, battleName, battle.participantsNameList[i])
     }
@@ -264,7 +271,7 @@ class CommandManager {
   }
 
   async getServantAttributes (message: Message<boolean>, name: string): Promise<void> {
-    const servant = await this.servantService.get(name)
+    const servant = await this.servantService.getEntity(name)
     const servantAttributesMessage = `
     Os atributos do servo ${name} são:
 
@@ -280,7 +287,7 @@ class CommandManager {
   }
 
   async getServantBattlePoints (message: Message<boolean>, servantName: string): Promise<void> {
-    const servant = await this.servantService.get(servantName)
+    const servant = await this.servantService.getEntity(servantName)
     const servantAttributesMessage = `
     Os pontos de batalha do servo ${servant.name} são:
       pontos de iniciativa: ${servant.battlePoints.initiativePoints}
@@ -291,7 +298,7 @@ class CommandManager {
   }
 
   async getServantMaximumAttributes (message: Message<boolean>, name: string): Promise<void> {
-    const servant = await this.servantService.get(name)
+    const servant = await this.servantService.getEntity(name)
     const servantAttributesMessage = `
     Os atributos máximos do servo ${name} são:
 
@@ -304,7 +311,7 @@ class CommandManager {
   }
 
   async getServantMaestry (message: Message<boolean>, name: string): Promise<void> {
-    const servant = await this.servantService.get(name)
+    const servant = await this.servantService.getEntity(name)
     const servantAttributesMessage = `
     As maestrias do servo ${name} são:
 
@@ -319,7 +326,7 @@ class CommandManager {
   }
 
   async getServantInventory (message: Message<boolean>, name: string): Promise<void> {
-    const servant = await this.servantService.get(name)
+    const servant = await this.servantService.getEntity(name)
     let weaponsKept = ''
     if (servant.inventory.carriedWeapons[0] !== undefined) weaponsKept = weaponsKept + servant.inventory.carriedWeapons[0].type + ', '
     if (servant.inventory.carriedWeapons[1] !== undefined) weaponsKept = weaponsKept + servant.inventory.carriedWeapons[1].type
@@ -347,7 +354,7 @@ class CommandManager {
   async getServantsFromBattle (battle: Battle): Promise<Servant[]> {
     const servantList = []
     for (let i = 0; i < battle.participantsNameList.length; i++) {
-      servantList.push(await this.servantService.get(battle.participantsNameList[i]))
+      servantList.push(await this.servantService.getEntity(battle.participantsNameList[i]))
     }
     return servantList
   }
@@ -358,7 +365,7 @@ class CommandManager {
   }
 
   async servantRemoveArmor (message: Message<boolean>, name: string): Promise<void> {
-    const servant = await this.servantService.get(name)
+    const servant = await this.servantService.getEntity(name)
     if (servant.inventory.primaryArmor.type === 'roupa') throw new Error(`O servo ${name} não possui armadura para remover`)
     await this.servantService.removeArmor(servant)
     await message.reply(`O servo ${name} removeu sua armadura de ${servant.inventory.primaryArmor.type} e a jogou fora`)
@@ -387,7 +394,7 @@ class CommandManager {
   }
 
   async servantTestsAttribute (message: Message<boolean>, name: string, attributeToBeTested: 'agilidade' | 'tecnica' | 'força' | 'fortitude'): Promise<void> {
-    const servant = await this.servantService.get(name)
+    const servant = await this.servantService.getEntity(name)
     let testResult: number
     if (attributeToBeTested === 'agilidade') testResult = servant.currentAttributes.agility + this.randomNumberGenerator.generate(1, 20)
     else if (attributeToBeTested === 'tecnica') testResult = servant.currentAttributes.technique + this.randomNumberGenerator.generate(1, 20)
@@ -524,7 +531,7 @@ class CommandManager {
   }
 
   async damageServantArmor (message: Message<boolean>, name: string, armorToDamage: string, damageToDeal: number): Promise<void> {
-    const servant = await this.servantService.get(name)
+    const servant = await this.servantService.getEntity(name)
     let armorStatus: { type: ArmorType, haveBeenBroken: boolean }
     switch (armorToDamage) {
       case 'primaria':
@@ -544,7 +551,7 @@ class CommandManager {
   }
 
   async servantTakesDamage (message: Message<boolean>, name: string, damageToDeal: number): Promise<void> {
-    const servant = await this.servantService.get(name)
+    const servant = await this.servantService.getEntity(name)
     if (await this.servantService.dealDamage(servant, damageToDeal) === 'Dead') {
       await message.reply(`O servo ${name} sofreu ${damageToDeal} de dano!`)
       await message.reply(`O servo ${name} foi morto`)

@@ -2,89 +2,62 @@ import { type Request, type Response } from 'express'
 
 import type UserValidator from '../validator/UserValidator'
 import type UserService from '../../service/UserService'
+import { ApiError } from '../error/ApiError'
+import { resourcePath, withCollectionLinks, withLinks } from '../http/response'
 
-enum UserError {
-  USER_INVALID_REQUEST = 'A requisição inserida foi considerada inválida',
-  USER_LIST_ERROR = 'Houve um erro quando tentamos buscar a lista',
-  USER_NOT_FOUND = 'Não foi possível encontrar este usuário',
-  USER_NOT_UPDATED = 'Não foi possível atualizar este usuário',
-  USER_NOT_DELETED = 'Não foi possível deletar este usuário',
-}
 class UserController {
   constructor (readonly userService: UserService, readonly userValidator: UserValidator) {}
 
-  async create (req: Request, res: Response): Promise<Response<any, Record<string, any>>> {
-    try {
-      if (this.userValidator.isUserValid('need to test better')) {
-        if (req.body.login === undefined || req.body.password === undefined) {
-          const user = await this.userService.create(req.body.login, req.body.password)
-          return res.status(200).json(user)
-        }
-        const user = await this.userService.create(req.body.login, req.body.password)
-        return res.status(200).json(user)
-      }
-    } catch (erro) {
-      console.error(erro)
+  private toRepresentation (user: any): Record<string, unknown> {
+    return {
+      id: user.id,
+      login: user.login,
+      servantList: user.servantList ?? [],
+      battleList: user.battleList ?? []
     }
-    return res.status(400).send(UserError.USER_INVALID_REQUEST)
   }
 
-  async getAll (res: Response): Promise<Response<any, Record<string, any>>> {
-    try {
-      const userList = await this.userService.getAll()
-      console.log(userList)
-      return res.status(200).json(userList)
-    } catch (erro) {
-      console.error(erro)
+  private userLinks (login: string): Record<string, { href: string; method?: string }> {
+    return {
+      update: { href: resourcePath('users', login), method: 'PATCH' },
+      delete: { href: resourcePath('users', login), method: 'DELETE' }
     }
-    return res.status(400).send(UserError.USER_INVALID_REQUEST)
   }
 
-  async get (req: Request, res: Response): Promise<Response<any, Record<string, any>>> {
-    try {
-      const user = await this.userService.get(req.params.login)
-      if (user != null) {
-        return res.status(200).json(user)
-      } else {
-        return res.status(404).send(UserError.USER_NOT_FOUND)
-      }
-    } catch (erro) {
-      console.error(erro)
-    }
-    return res.status(400).send(UserError.USER_INVALID_REQUEST)
+  async create (req: Request, res: Response): Promise<Response> {
+    const validation = this.userValidator.validateCreate(req.body)
+    if (!validation.valid) throw ApiError.badRequest(validation.message, validation.details)
+
+    const user = await this.userService.create(req.body.login, req.body.password)
+    const body = withLinks(req, 'users', user.login, this.toRepresentation(user), this.userLinks(user.login))
+    return res.status(201).location(resourcePath('users', user.login)).json(body)
   }
 
-  async update (req: Request, res: Response): Promise<Response<any, Record<string, any>>> {
-    try {
-      if (this.userValidator.isUserValid('need to test better')) {
-        if (req.body.login === undefined || req.body.password === undefined) {
-          const user = await this.userService.get(req.params.login)
-          if (user == null) throw new Error(UserError.USER_NOT_UPDATED)
-          if (req.body.password !== undefined) user.password = req.body.password
-          if (req.body.battleList !== undefined) user.battleList = req.body.battleList
-          if (req.body.servantList !== undefined) user.servantList = req.body.servantList
-          const updatedUser = await this.userService.update(req.params.login, user)
-          return res.status(200).json(updatedUser)
-        }
-      }
-    } catch (erro) {
-      console.error(erro)
-    }
-    return res.status(400).send(UserError.USER_INVALID_REQUEST)
+  async getAll (req: Request, res: Response): Promise<Response> {
+    const userList = await this.userService.getAll()
+    const data = userList.map(u => this.toRepresentation(u))
+    return res.status(200).json(withCollectionLinks(req, 'users', data))
   }
 
-  async delete (req: Request, res: Response): Promise<Response<any, Record<string, any>>> {
-    try {
-      const user = await this.userService.delete(req.params.login)
-      if (user != null) {
-        return res.status(200).json(user)
-      } else {
-        return res.status(404).send(UserError.USER_NOT_FOUND)
-      }
-    } catch (erro) {
-      console.error(erro)
-    }
-    return res.status(400).send(UserError.USER_INVALID_REQUEST)
+  async get (req: Request, res: Response): Promise<Response> {
+    const user = await this.userService.get(req.params.login)
+    if (user == null) throw ApiError.notFound('Usuário')
+    return res.status(200).json(withLinks(req, 'users', user.login, this.toRepresentation(user), this.userLinks(user.login)))
+  }
+
+  async update (req: Request, res: Response): Promise<Response> {
+    const validation = this.userValidator.validateUpdate(req.body)
+    if (!validation.valid) throw ApiError.badRequest(validation.message, validation.details)
+
+    const updated = await this.userService.update(req.params.login, req.body)
+    if (updated == null) throw ApiError.notFound('Usuário')
+    return res.status(200).json(withLinks(req, 'users', updated.login, this.toRepresentation(updated), this.userLinks(updated.login)))
+  }
+
+  async delete (req: Request, res: Response): Promise<Response> {
+    const deleted = await this.userService.delete(req.params.login)
+    if (deleted == null) throw ApiError.notFound('Usuário')
+    return res.status(204).send()
   }
 }
 

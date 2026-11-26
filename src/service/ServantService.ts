@@ -13,31 +13,36 @@ import { type ServantDTO, type Servant, type ServantFactory } from '../factories
 import type { WeaponFactory } from '../factories/WeaponFactory'
 import type AttributesFetcher from '../helper/AttributesFetcher'
 import type ServantRepository from '../repository/ServantRepository'
+import { ApiError } from '../api/error/ApiError'
 
 class ServantService {
   constructor (private readonly servantRepository: ServantRepository, private readonly attributesFetcher: AttributesFetcher, private readonly servantFactory: ServantFactory, private readonly armorFactory: ArmorFactory, private readonly weaponFactory: WeaponFactory) {}
 
   create = async (masterId: string, name: string, fatherProfession: Profession, youthProfession: Profession, customCreation: boolean, attributes: Attributes = { agility: 0, technique: 0, strength: 0, fortitude: 0 }): Promise<ServantDTO> => {
-    if (!await this.servantExists(name)) {
-      if (!customCreation) {
-        attributes = this.attributesFetcher.fetchAttributesBasedOnBackground(fatherProfession, youthProfession)
-        const servant = this.servantFactory.create(masterId, name, fatherProfession, youthProfession, attributes)
-        return await this.servantRepository.create(servant)
-      }
+    if (await this.servantExists(name)) {
+      throw ApiError.conflict('Já existe um servo com esse nome')
+    }
+    if (!customCreation) {
+      attributes = this.attributesFetcher.fetchAttributesBasedOnBackground(fatherProfession, youthProfession)
       const servant = this.servantFactory.create(masterId, name, fatherProfession, youthProfession, attributes)
       return await this.servantRepository.create(servant)
     }
-    throw new Error('Já existe um servo com esse nome')
+    const servant = this.servantFactory.create(masterId, name, fatherProfession, youthProfession, attributes)
+    return await this.servantRepository.create(servant)
   }
 
   getAll = async (): Promise<ServantDTO[]> => {
     return await this.servantRepository.getAll()
   }
 
-  get = async (name: string): Promise<Servant> => {
+  get = async (name: string): Promise<ServantDTO | null> => {
+    return await this.servantRepository.getByName(name)
+  }
+
+  getEntity = async (name: string): Promise<Servant> => {
     const fetchedServant = await this.servantRepository.getByName(name)
     if (fetchedServant != null) return this.servantFactory.createThroughDto(fetchedServant)
-    throw new Error(`O servo ${name} não existe`)
+    throw ApiError.notFound('Servo', `O servo ${name} não existe`)
   }
 
   getAllByUser = async (login: string): Promise<ServantDTO[]> => {
@@ -46,14 +51,22 @@ class ServantService {
 
   servantExists = async (name: string): Promise<boolean> => {
     const fetchedServant = await this.servantRepository.getByName(name)
-    if (fetchedServant != null) return true
-    return false
+    return fetchedServant != null
   }
 
-  update = async (name: string, contentToUpdate: Servant): Promise<ServantDTO> => {
-    const servantToBeUpdated = await this.servantRepository.update(name, contentToUpdate)
-    if (servantToBeUpdated !== null) return servantToBeUpdated
-    throw new Error('Não é possível atualizar um servo que não existe')
+  update = async (name: string, contentToUpdate: Servant): Promise<ServantDTO | null> => {
+    return await this.servantRepository.update(name, contentToUpdate)
+  }
+
+  updateAttributes = async (name: string, attrs: Partial<Attributes>): Promise<ServantDTO | null> => {
+    const existing = await this.servantRepository.getByName(name)
+    if (existing == null) return null
+    const servant = this.servantFactory.createThroughDto(existing)
+    if (attrs.agility !== undefined) { servant.currentAttributes.agility = attrs.agility; servant.maximumAttributes.agility = attrs.agility }
+    if (attrs.technique !== undefined) { servant.currentAttributes.technique = attrs.technique; servant.maximumAttributes.technique = attrs.technique }
+    if (attrs.strength !== undefined) { servant.currentAttributes.strength = attrs.strength; servant.maximumAttributes.strength = attrs.strength }
+    if (attrs.fortitude !== undefined) { servant.currentAttributes.fortitude = attrs.fortitude; servant.maximumAttributes.fortitude = attrs.fortitude }
+    return await this.servantRepository.update(name, servant)
   }
 
   async rollTurnForServants (servantList: Servant[]): Promise<void> {
@@ -63,40 +76,41 @@ class ServantService {
   }
 
   async rollTurnForServant (servantName: string): Promise<void> {
-    const servant = await this.get(servantName)
+    const servant = await this.getEntity(servantName)
     servant.reduceBattlePoints()
     servant.generateBattlePoints()
     await this.update(servant.name, servant)
   }
 
   upgrade = async (name: string, propertyToUpgrade: MaestryType | Attribute, quantityToUpgrade: number): Promise<ServantDTO> => {
-    const servantToUpgrade = await this.get(name)
+    const servantToUpgrade = await this.getEntity(name)
     servantToUpgrade.upgrade(propertyToUpgrade, quantityToUpgrade)
-    await this.servantRepository.update(name, servantToUpgrade)
-    return servantToUpgrade
+    const updated = await this.servantRepository.update(name, servantToUpgrade)
+    if (updated == null) throw ApiError.notFound('Servo')
+    return updated
   }
 
   spendBattlePoints = async (name: string, battlePointToSpend: BattlePoint): Promise<void> => {
-    const servant = await this.get(name)
+    const servant = await this.getEntity(name)
     servant.spendBattlePoint(battlePointToSpend)
     await this.servantRepository.update(name, servant)
   }
 
   reduceBattlePoints = async (name: string): Promise<void> => {
-    const servant = await this.get(name)
+    const servant = await this.getEntity(name)
     servant.reduceBattlePoints()
     await this.servantRepository.update(name, servant)
   }
 
   generateServantBattlePoints = async (name: string): Promise<BattlePoints> => {
-    const servant = await this.get(name)
+    const servant = await this.getEntity(name)
     const generatedBattlePoints = servant.generateBattlePoints()
     await this.servantRepository.update(name, servant)
     return generatedBattlePoints
   }
 
   wearArmor = async (name: string, armorType: ArmorType): Promise<void> => {
-    const servantToWearArmor = await this.get(name)
+    const servantToWearArmor = await this.getEntity(name)
     servantToWearArmor.wearArmor(armorType)
     await this.servantRepository.update(servantToWearArmor.name, servantToWearArmor)
   }
@@ -107,68 +121,66 @@ class ServantService {
   }
 
   addWeaponToInventory = async (servantName: string, weaponType: WeaponType): Promise<void> => {
-    const fetchedServant = await this.get(servantName)
+    const fetchedServant = await this.getEntity(servantName)
     fetchedServant.addWeaponToInventory(weaponType)
     await this.servantRepository.update(servantName, fetchedServant)
   }
 
   drawWeapon = async (servantName: string, weaponType: WeaponType): Promise<void> => {
-    const fetchedServant = await this.get(servantName)
+    const fetchedServant = await this.getEntity(servantName)
     fetchedServant.drawWeapon(weaponType)
     await this.servantRepository.update(servantName, fetchedServant)
   }
 
   dropWeapon = async (servantName: string, weaponType: WeaponType): Promise<void> => {
-    const fetchedServant = await this.get(servantName)
+    const fetchedServant = await this.getEntity(servantName)
     fetchedServant.removeWeaponFromInventory(weaponType)
     await this.servantRepository.update(servantName, fetchedServant)
   }
 
   disarm = async (servantName: string): Promise<void> => {
-    const fetchedServant = await this.get(servantName)
+    const fetchedServant = await this.getEntity(servantName)
     fetchedServant.disarm()
     await this.servantRepository.update(servantName, fetchedServant)
   }
 
-  delete = async (name: string): Promise<ServantDTO> => {
-    const servantToBeDeleted = await this.servantRepository.delete(name)
-    if (servantToBeDeleted != null) return servantToBeDeleted
-    throw new Error('Não é possível remover um servo que não existe')
+  delete = async (name: string): Promise<ServantDTO | null> => {
+    return await this.servantRepository.delete(name)
   }
 
   applyGuard = async (name: string, guardToBeApplied: number): Promise<void> => {
-    const servant = await this.get(name)
+    const servant = await this.getEntity(name)
     servant.applyGuard(guardToBeApplied)
     await this.servantRepository.update(name, servant)
   }
 
   buff = async (name: string, buffValue: number): Promise<void> => {
-    const servant = await this.get(name)
+    const servant = await this.getEntity(name)
     servant.buff(buffValue)
     await this.servantRepository.update(name, servant)
   }
 
   removeBuff = async (name: string): Promise<void> => {
-    const servant = await this.get(name)
+    const servant = await this.getEntity(name)
     servant.removeBuff()
     await this.servantRepository.update(name, servant)
   }
 
   debuff = async (name: string, debuffValue: number): Promise<void> => {
-    const servant = await this.get(name)
+    const servant = await this.getEntity(name)
     servant.debuff(debuffValue)
     await this.servantRepository.update(name, servant)
   }
 
   removeDebuff = async (name: string): Promise<void> => {
-    const servant = await this.get(name)
+    const servant = await this.getEntity(name)
     servant.removeDebuff()
     await this.servantRepository.update(name, servant)
   }
 
   armorEvasionTest = async (attackerName: string, attackerDiceResult: number, defenderName: string, defenderDiceResult: number): Promise<ArmorEvasionTestResult> => {
-    const attacker = await this.get(attackerName)
-    const defender = await this.get(defenderName)
+    const attacker = await this.getEntity(attackerName)
+    const defender = await this.getEntity(defenderName)
     if (attacker.currentAttributes.technique + attackerDiceResult > defender.currentAttributes.technique + defenderDiceResult) return 'Evaded armor'
     else return 'Hit armor'
   }
@@ -224,27 +236,27 @@ class ServantService {
   }
 
   heal = async (servantName: string): Promise<ServantDTO> => {
-    const servantToBeUpdated = await this.get(servantName)
-    if (servantToBeUpdated === null) throw new Error(`O servo ${servantName} não existe`)
+    const servantToBeUpdated = await this.getEntity(servantName)
     servantToBeUpdated.currentAttributes = servantToBeUpdated.maximumAttributes
-    await this.servantRepository.update(servantName, servantToBeUpdated)
-    return servantToBeUpdated
+    const updated = await this.servantRepository.update(servantName, servantToBeUpdated)
+    if (updated == null) throw ApiError.notFound('Servo')
+    return updated
   }
 
   addDenars = async (servantName: string, addedMoney: number): Promise<ServantDTO> => {
-    const servantToBeUpdated = await this.get(servantName)
-    if (servantToBeUpdated === null) throw new Error(`O servo ${servantName} não existe`)
+    const servantToBeUpdated = await this.getEntity(servantName)
     servantToBeUpdated.inventory.denars += addedMoney
-    await this.servantRepository.update(servantName, servantToBeUpdated)
-    return servantToBeUpdated
+    const updated = await this.servantRepository.update(servantName, servantToBeUpdated)
+    if (updated == null) throw ApiError.notFound('Servo')
+    return updated
   }
 
   removeDenars = async (servantName: string, deductedMoney: number): Promise<ServantDTO> => {
-    const servantToBeUpdated = await this.get(servantName)
-    if (servantToBeUpdated === null) throw new Error(`O servo ${servantName} não existe`)
+    const servantToBeUpdated = await this.getEntity(servantName)
     servantToBeUpdated.inventory.denars -= deductedMoney
-    await this.servantRepository.update(servantName, servantToBeUpdated)
-    return servantToBeUpdated
+    const updated = await this.servantRepository.update(servantName, servantToBeUpdated)
+    if (updated == null) throw ApiError.notFound('Servo')
+    return updated
   }
 }
 

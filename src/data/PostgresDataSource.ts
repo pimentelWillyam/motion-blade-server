@@ -263,7 +263,7 @@ class PostgresDataSource {
   }
 
   async insertUserRegistry (user: User): Promise<User> {
-    const query2 = 'INSERT INTO "user" (id, login, password, servant_list, battle_list) VALUES ($1,$2,$3,$4,$5,$6);'
+    const query2 = 'INSERT INTO "user" (id, login, password, servant_list, battle_list) VALUES ($1,$2,$3,$4,$5);'
     await this.client.query(query2, [user.id, user.login, user.password, user.servantList, user.battleList])
     return user
   }
@@ -457,8 +457,6 @@ class PostgresDataSource {
   }
 
   async updateBattleBy (parameter: string, parameterValue: string, battleToUpdate: BattleDTO): Promise<BattleDTO> {
-    // const query = `UPDATE motion_blade_2.public.battle SET id=?,name=?,participants_list=?,turn_info=?,map=? WHERE ${parameter} = '${parameterValue}'`
-    console.log('query 2')
     const query2 = `UPDATE battle
     SET
       name = $1,
@@ -467,10 +465,10 @@ class PostgresDataSource {
       map = $4,
       message_log = $5
     WHERE
-      $6 = $7;
+      ${parameter} = $6;
     `
 
-    await this.client.query(query2, [battleToUpdate.name, battleToUpdate.participantsNameList, battleToUpdate.turnInfo, battleToUpdate.map, battleToUpdate.messagesLog, parameter, parameterValue])
+    await this.client.query(query2, [battleToUpdate.name, battleToUpdate.participantsNameList, battleToUpdate.turnInfo, battleToUpdate.map, battleToUpdate.messagesLog ?? [], parameterValue])
 
     return battleToUpdate
   }

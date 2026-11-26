@@ -1,31 +1,24 @@
-// importando core da rota
 import * as express from 'express'
-import { type Router, type Request, type Response } from 'express'
+import { type Router } from 'express'
 import type BattleController from '../controller/BattleController'
-
-// importando service da rota
-
-// criando rotas
+import { asyncHandler } from '../http/asyncHandler'
 
 class BattleRouter {
   readonly routes: Router
   constructor (readonly battleController: BattleController) {
     this.routes = express.Router()
-    this.routes.post('/battle', (req: Request, res: Response) => {
-      void battleController.create(req, res)
-    })
-    this.routes.get('/battle', (req: Request, res: Response) => {
-      void battleController.getAll(res)
-    })
-    this.routes.get('/battle/:name', (req: Request, res: Response) => {
-      void battleController.get(req, res)
-    })
-    this.routes.patch('/battle/:name', (req: Request, res: Response) => {
-      void battleController.update(req, res)
-    })
-    this.routes.delete('/battle/:name', (req: Request, res: Response) => {
-      void battleController.delete(req, res)
-    })
+    this.routes.post('/battles', asyncHandler(battleController.create.bind(battleController)))
+    this.routes.get('/battles', asyncHandler(battleController.getAll.bind(battleController)))
+    this.routes.get('/battles/:name', asyncHandler(battleController.get.bind(battleController)))
+    this.routes.patch('/battles/:name', asyncHandler(battleController.update.bind(battleController)))
+    this.routes.delete('/battles/:name', asyncHandler(battleController.delete.bind(battleController)))
+
+    // Backward compatibility
+    this.routes.post('/battle', asyncHandler(battleController.create.bind(battleController)))
+    this.routes.get('/battle', asyncHandler(battleController.getAll.bind(battleController)))
+    this.routes.get('/battle/:name', asyncHandler(battleController.get.bind(battleController)))
+    this.routes.patch('/battle/:name', asyncHandler(battleController.update.bind(battleController)))
+    this.routes.delete('/battle/:name', asyncHandler(battleController.delete.bind(battleController)))
   }
 }
 

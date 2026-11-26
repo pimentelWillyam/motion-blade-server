@@ -1,31 +1,24 @@
-// importando core da rota
 import * as express from 'express'
-import { type Router, type Request, type Response } from 'express'
+import { type Router } from 'express'
 import type MasterController from '../controller/MasterController'
-
-// importando service da rota
-
-// criando rotas
+import { asyncHandler } from '../http/asyncHandler'
 
 class MasterRouter {
   readonly routes: Router
   constructor (readonly masterController: MasterController) {
     this.routes = express.Router()
-    this.routes.post('/master', (req: Request, res: Response) => {
-      void masterController.create(req, res)
-    })
-    this.routes.get('/master', (req: Request, res: Response) => {
-      void masterController.getAll(res)
-    })
-    this.routes.get('/master/:login', (req: Request, res: Response) => {
-      void masterController.get(req, res)
-    })
-    this.routes.patch('/master/:login', (req: Request, res: Response) => {
-      void masterController.update(req, res)
-    })
-    this.routes.delete('/master/:login', (req: Request, res: Response) => {
-      void masterController.delete(req, res)
-    })
+    this.routes.post('/masters', asyncHandler(masterController.create.bind(masterController)))
+    this.routes.get('/masters', asyncHandler(masterController.getAll.bind(masterController)))
+    this.routes.get('/masters/:login', asyncHandler(masterController.get.bind(masterController)))
+    this.routes.patch('/masters/:login', asyncHandler(masterController.update.bind(masterController)))
+    this.routes.delete('/masters/:login', asyncHandler(masterController.delete.bind(masterController)))
+
+    // Backward compatibility
+    this.routes.post('/master', asyncHandler(masterController.create.bind(masterController)))
+    this.routes.get('/master', asyncHandler(masterController.getAll.bind(masterController)))
+    this.routes.get('/master/:login', asyncHandler(masterController.get.bind(masterController)))
+    this.routes.patch('/master/:login', asyncHandler(masterController.update.bind(masterController)))
+    this.routes.delete('/master/:login', asyncHandler(masterController.delete.bind(masterController)))
   }
 }
 

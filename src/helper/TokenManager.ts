@@ -1,22 +1,29 @@
-
 import * as jsonwebtoken from 'jsonwebtoken'
 import config from '../config'
+
+export interface AuthPayload {
+  id: string
+}
 
 class TokenManager {
   generate (id: string): string {
     return jsonwebtoken.sign({ id }, config.json.secret, { expiresIn: '12h' })
   }
 
-  isValid (token: string): boolean {
+  verify (token: string): AuthPayload | null {
     try {
-      jsonwebtoken.verify(token, config.json.secret)
-      return true
-    } catch (error) {
-      if (error != null) {
-        return false
+      const payload = jsonwebtoken.verify(token, config.json.secret)
+      if (typeof payload === 'object' && payload !== null && 'id' in payload && typeof payload.id === 'string') {
+        return { id: payload.id }
       }
-      return true
+      return null
+    } catch {
+      return null
     }
+  }
+
+  isValid (token: string): boolean {
+    return this.verify(token) !== null
   }
 }
 

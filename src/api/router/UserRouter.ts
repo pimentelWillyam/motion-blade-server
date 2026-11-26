@@ -1,33 +1,25 @@
-// importando core da rota
 import * as express from 'express'
-import { type Router, type Request, type Response } from 'express'
+import { type Router } from 'express'
 import type UserController from '../controller/UserController'
-
-// importando service da rota
-
-// criando rotas
+import { asyncHandler } from '../http/asyncHandler'
 
 class UserRouter {
   readonly routes: Router
   constructor (readonly userController: UserController) {
     this.routes = express.Router()
-    this.routes.post('/user', (req: Request, res: Response) => {
-      void userController.create(req, res)
-    })
-    this.routes.get('/user', (req: Request, res: Response) => {
-      void userController.getAll(res)
-    })
-    this.routes.get('/user/:login', (req: Request, res: Response) => {
-      void userController.get(req, res)
-    })
+    // Canonical RESTful collection
+    this.routes.post('/users', asyncHandler(userController.create.bind(userController)))
+    this.routes.get('/users', asyncHandler(userController.getAll.bind(userController)))
+    this.routes.get('/users/:login', asyncHandler(userController.get.bind(userController)))
+    this.routes.patch('/users/:login', asyncHandler(userController.update.bind(userController)))
+    this.routes.delete('/users/:login', asyncHandler(userController.delete.bind(userController)))
 
-    this.routes.patch('/user/:login', (req: Request, res: Response) => {
-      void userController.update(req, res)
-    })
-
-    this.routes.delete('/user/:login', (req: Request, res: Response) => {
-      void userController.delete(req, res)
-    })
+    // Backward compatibility
+    this.routes.post('/user', asyncHandler(userController.create.bind(userController)))
+    this.routes.get('/user', asyncHandler(userController.getAll.bind(userController)))
+    this.routes.get('/user/:login', asyncHandler(userController.get.bind(userController)))
+    this.routes.patch('/user/:login', asyncHandler(userController.update.bind(userController)))
+    this.routes.delete('/user/:login', asyncHandler(userController.delete.bind(userController)))
   }
 }
 
